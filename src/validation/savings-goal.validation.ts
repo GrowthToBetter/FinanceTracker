@@ -5,6 +5,7 @@ const isValidDate = (val: string) => !isNaN(Date.parse(val));
 const createSavingsGoalValidation = z.object({
   name: z
     .string()
+    .trim()
     .min(1, "Savings goal name is required")
     .max(255, "Savings goal name must not exceed 255 characters"),
   targetAmount: z
@@ -30,6 +31,7 @@ const createSavingsGoalValidation = z.object({
 const updateSavingsGoalValidation = z.object({
   name: z
     .string()
+    .trim()
     .min(1, "Savings goal name must not be empty")
     .max(255, "Savings goal name must not exceed 255 characters")
     .optional(),
