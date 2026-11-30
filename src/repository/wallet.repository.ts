@@ -39,7 +39,20 @@ const update = async (
   });
 };
 
+const countTransactionsByWalletId = async (walletId: number): Promise<number> => {
+  return prismaClient.transaction.count({
+    where: {
+      OR: [{ fromWalletId: walletId }, { toWalletId: walletId }],
+    },
+  });
+};
+
 const deleteById = async (id: number): Promise<Wallet> => {
+  await prismaClient.savingsGoal.updateMany({
+    where: { walletId: id },
+    data: { walletId: null },
+  });
+
   return prismaClient.wallet.delete({
     where: { id },
   });
@@ -50,5 +63,6 @@ export default {
   findAllByUserId,
   findByIdAndUserId,
   update,
+  countTransactionsByWalletId,
   deleteById,
 };

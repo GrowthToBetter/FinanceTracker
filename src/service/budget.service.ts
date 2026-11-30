@@ -121,6 +121,7 @@ const update = async (
   }
 
   const updated = await budgetRepository.update(budgetId, BigInt(data.amount));
+  await invalidateDashboardCache(userId);
   return updated;
 };
 

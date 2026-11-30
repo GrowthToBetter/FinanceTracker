@@ -74,6 +74,16 @@ const deleteWallet = async (userId: number, walletId: number) => {
     throw new ResponseError(400, "Cannot delete wallet with non-zero balance");
   }
 
+  const transactionCount = await walletRepository.countTransactionsByWalletId(
+    walletId
+  );
+  if (transactionCount > 0) {
+    throw new ResponseError(
+      400,
+      "Cannot delete wallet with existing transactions"
+    );
+  }
+
   await walletRepository.deleteById(walletId);
   await invalidateDashboardCache(userId);
 

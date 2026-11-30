@@ -8,25 +8,35 @@ const authMiddleware = async (
   res: Response,
   next: NextFunction
 ) => {
-  let token = req.get("Authorization");
+  try {
+    let token = req.get("Authorization");
 
-  if (!token) {
-    return next(new ResponseError(401, "Unauthorized"));
+    if (!token) {
+      return next(new ResponseError(401, "Unauthorized"));
+    }
+
+    if (token.startsWith("Bearer ")) {
+      token = token.substring(7).trim();
+    } else {
+      token = token.trim();
+    }
+
+    if (!token) {
+      return next(new ResponseError(401, "Unauthorized"));
+    }
+
+    const user = await userRepository.findByToken(token);
+    if (!user) {
+      return next(new ResponseError(401, "Unauthorized"));
+    }
+
+    const { password, ...userWithoutPassword } = user;
+    req.user = userWithoutPassword;
+
+    next();
+  } catch (error) {
+    next(error);
   }
-
-  if (token.startsWith("Bearer ")) {
-    token = token.substring(7);
-  }
-
-  const user = await userRepository.findByToken(token);
-  if (!user) {
-    return next(new ResponseError(401, "Unauthorized"));
-  }
-
-  const { password, ...userWithoutPassword } = user;
-  req.user = userWithoutPassword;
-
-  next();
 };
 
 export { authMiddleware };

@@ -11,7 +11,6 @@ export const idempotencyMiddleware = async (
     const rawKey = req.header("Idempotency-Key");
     if (!rawKey || rawKey.trim().length === 0) {
       throw new ResponseError(400, "Idempotency-Key header is required");
-      return;
     }
 
     const idempotencyKey = rawKey.trim();

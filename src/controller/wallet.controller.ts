@@ -5,7 +5,7 @@ import { ResponseError } from "../error/response.error.js";
 const parseWalletId = (idParam: string | string[] | undefined): number => {
   const rawId = Array.isArray(idParam) ? idParam[0] : idParam;
   const id = Number(rawId);
-  if (!rawId || isNaN(id) || id <= 0) {
+  if (!rawId || isNaN(id) || !Number.isInteger(id) || id <= 0) {
     throw new ResponseError(400, "Invalid wallet id");
   }
   return id;
