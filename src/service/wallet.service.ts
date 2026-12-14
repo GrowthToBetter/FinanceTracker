@@ -54,7 +54,10 @@ const update = async (
 ) => {
   const data = validate(updateWalletValidation, request);
 
-  const existingWallet = await walletRepository.findByIdAndUserId(walletId, userId);
+  const existingWallet = await walletRepository.findByIdAndUserId(
+    walletId,
+    userId
+  );
   if (!existingWallet) {
     throw new ResponseError(404, "Wallet not found");
   }
@@ -65,26 +68,7 @@ const update = async (
 };
 
 const deleteWallet = async (userId: number, walletId: number) => {
-  const existingWallet = await walletRepository.findByIdAndUserId(walletId, userId);
-  if (!existingWallet) {
-    throw new ResponseError(404, "Wallet not found");
-  }
-
-  if (existingWallet.balance !== 0n) {
-    throw new ResponseError(400, "Cannot delete wallet with non-zero balance");
-  }
-
-  const transactionCount = await walletRepository.countTransactionsByWalletId(
-    walletId
-  );
-  if (transactionCount > 0) {
-    throw new ResponseError(
-      400,
-      "Cannot delete wallet with existing transactions"
-    );
-  }
-
-  await walletRepository.deleteById(walletId);
+  await walletRepository.deleteAtomic(walletId, userId);
   await invalidateDashboardCache(userId);
 
   return {

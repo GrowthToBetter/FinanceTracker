@@ -1,6 +1,5 @@
 import { z } from "zod";
-
-const isValidDateString = (val: string) => !isNaN(Date.parse(val));
+import { isValidDateString, isValidDateRange } from "../util/validation.util.js";
 
 const exportReportValidation = z
   .object({
@@ -18,13 +17,9 @@ const exportReportValidation = z
       .refine(isValidDateString, { message: "Invalid endDate format" })
       .optional(),
   })
-  .refine(
-    (data) =>
-      !data.startDate ||
-      !data.endDate ||
-      new Date(data.startDate) <= new Date(data.endDate),
-    { message: "startDate must not be after endDate" }
-  );
+  .refine(isValidDateRange, {
+    message: "startDate must not be after endDate",
+  });
 
 export type ExportReportRequest = z.infer<typeof exportReportValidation>;
 

@@ -1,9 +1,7 @@
 import express from "express";
 import notificationController from "../controller/notification.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const notificationRouter = express.Router();
-notificationRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -34,7 +32,7 @@ notificationRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-notificationRouter.get("/api/notifications", notificationController.list);
+notificationRouter.get("/", notificationController.list);
 
 /**
  * @openapi
@@ -84,7 +82,7 @@ notificationRouter.get("/api/notifications", notificationController.list);
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
 notificationRouter.patch(
-  "/api/notifications/:id/read",
+  "/:id/read",
   notificationController.markAsRead
 );
 

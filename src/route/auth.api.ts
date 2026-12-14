@@ -1,6 +1,7 @@
 import express from "express";
 import userController from "../controller/user.controller.js";
 import { authMiddleware } from "../middleware/auth.middleware.js";
+import { authRateLimiter } from "../middleware/rate-limit.middleware.js";
 
 const authRouter = express.Router();
 
@@ -37,7 +38,7 @@ const authRouter = express.Router();
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-authRouter.post("/api/auth/register", userController.register);
+authRouter.post("/register", authRateLimiter, userController.register);
 
 /**
  * @openapi
@@ -78,7 +79,7 @@ authRouter.post("/api/auth/register", userController.register);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-authRouter.post("/api/auth/login", userController.login);
+authRouter.post("/login", authRateLimiter, userController.login);
 
 /**
  * @openapi
@@ -109,7 +110,7 @@ authRouter.post("/api/auth/login", userController.login);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-authRouter.get("/api/auth/me", authMiddleware, userController.getMe);
+authRouter.get("/me", authMiddleware, userController.getMe);
 
 /**
  * @openapi
@@ -140,6 +141,6 @@ authRouter.get("/api/auth/me", authMiddleware, userController.getMe);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-authRouter.delete("/api/auth/logout", authMiddleware, userController.logout);
+authRouter.delete("/logout", authMiddleware, userController.logout);
 
 export { authRouter };

@@ -1,6 +1,5 @@
 import { z } from "zod";
-
-const isValidDate = (val: string) => !isNaN(Date.parse(val));
+import { isValidDateString } from "../util/validation.util.js";
 
 const createSavingsGoalValidation = z.object({
   name: z
@@ -24,7 +23,7 @@ const createSavingsGoalValidation = z.object({
     .optional(),
   deadline: z
     .string()
-    .refine(isValidDate, { message: "Invalid deadline date format" })
+    .refine(isValidDateString, { message: "Invalid deadline date format" })
     .optional(),
 });
 
@@ -53,7 +52,7 @@ const updateSavingsGoalValidation = z.object({
     .optional(),
   deadline: z
     .string()
-    .refine(isValidDate, { message: "Invalid deadline date format" })
+    .refine(isValidDateString, { message: "Invalid deadline date format" })
     .nullable()
     .optional(),
 });

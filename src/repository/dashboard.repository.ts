@@ -1,6 +1,12 @@
 import { prismaClient } from "../web/database.js";
 import { TransactionType } from "@prisma/client";
 
+export interface DailyCashflowRow {
+  date: string;
+  income: bigint;
+  expense: bigint;
+}
+
 const findWalletsByUserId = async (userId: number) => {
   return prismaClient.wallet.findMany({
     where: { userId },
@@ -53,27 +59,24 @@ const countActiveBudgets = async (
   });
 };
 
-const findPostedIncomeAndExpenseTransactions = async (userId: number) => {
-  return prismaClient.transaction.findMany({
-    where: {
-      userId,
-      status: "POSTED",
-      type: {
-        in: ["INCOME", "EXPENSE"],
-      },
-    },
-    select: {
-      type: true,
-      amount: true,
-      date: true,
-    },
-    orderBy: { date: "asc" },
-  });
+const getDailyCashflow = async (userId: number): Promise<DailyCashflowRow[]> => {
+  return prismaClient.$queryRaw<DailyCashflowRow[]>`
+    SELECT
+      TO_CHAR("date" AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS date,
+      COALESCE(SUM(CASE WHEN type = 'INCOME' THEN amount ELSE 0 END), 0)::bigint AS income,
+      COALESCE(SUM(CASE WHEN type = 'EXPENSE' THEN amount ELSE 0 END), 0)::bigint AS expense
+    FROM "Transaction"
+    WHERE "userId" = ${userId}
+      AND status = 'POSTED'
+      AND type IN ('INCOME', 'EXPENSE')
+    GROUP BY TO_CHAR("date" AT TIME ZONE 'UTC', 'YYYY-MM-DD')
+    ORDER BY date ASC
+  `;
 };
 
 export default {
   findWalletsByUserId,
   getMonthlyAmountByType,
   countActiveBudgets,
-  findPostedIncomeAndExpenseTransactions,
+  getDailyCashflow,
 };

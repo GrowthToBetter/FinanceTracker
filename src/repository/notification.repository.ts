@@ -27,6 +27,22 @@ const findByIdAndUserId = async (
   });
 };
 
+const existsByUserAndMessagePrefix = async (
+  userId: number,
+  prefix: string
+): Promise<boolean> => {
+  const existing = await prismaClient.notification.findFirst({
+    where: {
+      userId,
+      message: {
+        startsWith: prefix,
+      },
+    },
+    select: { id: true },
+  });
+  return Boolean(existing);
+};
+
 const markAsRead = async (id: number): Promise<Notification> => {
   return prismaClient.notification.update({
     where: { id },
@@ -38,5 +54,6 @@ export default {
   create,
   findManyByUserId,
   findByIdAndUserId,
+  existsByUserAndMessagePrefix,
   markAsRead,
 };

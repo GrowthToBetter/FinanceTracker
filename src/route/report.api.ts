@@ -1,9 +1,7 @@
 import express from "express";
 import reportController from "../controller/report.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const reportRouter = express.Router();
-reportRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -46,7 +44,7 @@ reportRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-reportRouter.post("/api/reports/export", reportController.requestExport);
+reportRouter.post("/export", reportController.requestExport);
 
 /**
  * @openapi
@@ -89,6 +87,6 @@ reportRouter.post("/api/reports/export", reportController.requestExport);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-reportRouter.get("/api/reports/export/:jobId", reportController.getExportJob);
+reportRouter.get("/export/:jobId", reportController.getExportJob);
 
 export { reportRouter };

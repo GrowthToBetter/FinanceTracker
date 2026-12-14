@@ -9,8 +9,10 @@ import {
 } from "./util-test.js";
 
 describe("Category API", () => {
+  let testUser: any;
+
   beforeEach(async () => {
-    await createTestUser();
+    testUser = await createTestUser();
   });
 
   afterEach(async () => {
@@ -18,6 +20,7 @@ describe("Category API", () => {
     await removeTestCategory("Updated Category");
     await removeTestCategory("Food & Beverage");
     await removeTestUser();
+    await removeTestUser("otheruser@example.com");
   });
 
   describe("POST /api/categories", () => {
@@ -62,8 +65,10 @@ describe("Category API", () => {
   });
 
   describe("GET /api/categories", () => {
-    it("should list categories successfully", async () => {
-      const category = await createTestCategory("Test Category");
+    it("should list only categories owned by current user", async () => {
+      const category = await createTestCategory(testUser.id, "Test Category");
+      const otherUser = await createTestUser("otheruser@example.com", "other-token");
+      await createTestCategory(otherUser.id, "Other User Category");
 
       const response = await request(app)
         .get("/api/categories")
@@ -72,11 +77,9 @@ describe("Category API", () => {
       expect(response.status).toBe(200);
       expect(response.body).toHaveProperty("data");
       expect(Array.isArray(response.body.data)).toBe(true);
-      expect(response.body.data.length).toBeGreaterThanOrEqual(1);
-
-      const found = response.body.data.find((c: any) => c.id === category.id);
-      expect(found).toBeDefined();
-      expect(found.name).toBe("Test Category");
+      expect(response.body.data.length).toBe(1);
+      expect(response.body.data[0].id).toBe(category.id);
+      expect(response.body.data[0].name).toBe("Test Category");
       expect(response.body.message).toBe("Get categories success");
     });
 
@@ -90,7 +93,7 @@ describe("Category API", () => {
 
   describe("PATCH /api/categories/:id", () => {
     it("should update category successfully", async () => {
-      const category = await createTestCategory("Test Category");
+      const category = await createTestCategory(testUser.id, "Test Category");
 
       const response = await request(app)
         .patch(`/api/categories/${category.id}`)
@@ -104,6 +107,21 @@ describe("Category API", () => {
       expect(response.body.data.id).toBe(category.id);
       expect(response.body.data.name).toBe("Updated Category");
       expect(response.body.message).toBe("Update category success");
+    });
+
+    it("should reject update when category belongs to another user", async () => {
+      const otherUser = await createTestUser("otheruser@example.com", "other-token");
+      const otherCategory = await createTestCategory(otherUser.id, "Other Category");
+
+      const response = await request(app)
+        .patch(`/api/categories/${otherCategory.id}`)
+        .set("Authorization", "test-token")
+        .send({
+          name: "Hijacked Category",
+        });
+
+      expect(response.status).toBe(404);
+      expect(response.body.message).toBe("Category not found");
     });
 
     it("should reject update when category not found", async () => {
@@ -120,7 +138,7 @@ describe("Category API", () => {
     });
 
     it("should reject update with empty name", async () => {
-      const category = await createTestCategory("Test Category");
+      const category = await createTestCategory(testUser.id, "Test Category");
 
       const response = await request(app)
         .patch(`/api/categories/${category.id}`)
@@ -146,7 +164,7 @@ describe("Category API", () => {
     });
 
     it("should reject update without auth token", async () => {
-      const category = await createTestCategory("Test Category");
+      const category = await createTestCategory(testUser.id, "Test Category");
 
       const response = await request(app)
         .patch(`/api/categories/${category.id}`)
@@ -161,7 +179,7 @@ describe("Category API", () => {
 
   describe("DELETE /api/categories/:id", () => {
     it("should delete category successfully", async () => {
-      const category = await createTestCategory("Test Category");
+      const category = await createTestCategory(testUser.id, "Test Category");
 
       const response = await request(app)
         .delete(`/api/categories/${category.id}`)
@@ -171,6 +189,18 @@ describe("Category API", () => {
       expect(response.body).toHaveProperty("data");
       expect(response.body.data.id).toBe(category.id);
       expect(response.body.message).toBe("Delete category success");
+    });
+
+    it("should reject deletion when category belongs to another user", async () => {
+      const otherUser = await createTestUser("otheruser@example.com", "other-token");
+      const otherCategory = await createTestCategory(otherUser.id, "Other Category");
+
+      const response = await request(app)
+        .delete(`/api/categories/${otherCategory.id}`)
+        .set("Authorization", "test-token");
+
+      expect(response.status).toBe(404);
+      expect(response.body.message).toBe("Category not found");
     });
 
     it("should reject deletion when category not found", async () => {
@@ -193,7 +223,7 @@ describe("Category API", () => {
     });
 
     it("should reject deletion without auth token", async () => {
-      const category = await createTestCategory("Test Category");
+      const category = await createTestCategory(testUser.id, "Test Category");
 
       const response = await request(app).delete(`/api/categories/${category.id}`);
 

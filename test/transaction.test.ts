@@ -20,12 +20,13 @@ describe("Transaction API", () => {
     testUser = await createTestUser();
     wallet1 = await createTestWallet(testUser.id, "Main Wallet", "BANK", 1000000n);
     wallet2 = await createTestWallet(testUser.id, "Secondary Wallet", "EWALLET", 200000n);
-    category = await createTestCategory("Groceries");
+    category = await createTestCategory(testUser.id, "Groceries");
   });
 
   afterEach(async () => {
     await removeTestCategory("Groceries");
     await removeTestUser();
+    await removeTestUser("other.tx@example.com");
   });
 
   describe("Idempotency-Key Middleware", () => {
@@ -479,6 +480,116 @@ describe("Transaction API", () => {
 
       expect(repeatRes.status).toBe(400);
       expect(repeatRes.body.message).toBe("Transaction is already voided");
+    });
+
+    it("should prevent double refund under concurrent void requests", async () => {
+      const createRes = await request(app)
+        .post("/api/transactions")
+        .set("Authorization", "test-token")
+        .set("Idempotency-Key", "concurrent-void-seed")
+        .send({
+          fromWalletId: wallet1.id,
+          type: "EXPENSE",
+          amount: 250000,
+        });
+
+      const txId = createRes.body.data.id;
+
+      const [res1, res2] = await Promise.all([
+        request(app)
+          .post(`/api/transactions/${txId}/void`)
+          .set("Authorization", "test-token"),
+        request(app)
+          .post(`/api/transactions/${txId}/void`)
+          .set("Authorization", "test-token"),
+      ]);
+
+      const successCount = [res1, res2].filter((r) => r.status === 200).length;
+      const failCount = [res1, res2].filter(
+        (r) => r.status === 400 && r.body.message === "Transaction is already voided"
+      ).length;
+
+      expect(successCount).toBe(1);
+      expect(failCount).toBe(1);
+
+      const updatedWallet = await prismaClient.wallet.findUnique({
+        where: { id: wallet1.id },
+      });
+      expect(updatedWallet?.balance).toBe(1000000n);
+    });
+  });
+
+  describe("Scoped Idempotency, TOCTOU & Route Guard", () => {
+    it("should allow different users to use the same Idempotency-Key independently", async () => {
+      const otherUser = await createTestUser("other.tx@example.com", "other-tx-token");
+      const otherWallet = await createTestWallet(
+        otherUser.id,
+        "Other Wallet",
+        "BANK",
+        1000000n
+      );
+
+      const res1 = await request(app)
+        .post("/api/transactions")
+        .set("Authorization", "test-token")
+        .set("Idempotency-Key", "shared-key-001")
+        .send({
+          fromWalletId: wallet1.id,
+          type: "EXPENSE",
+          amount: 100000,
+        });
+
+      const res2 = await request(app)
+        .post("/api/transactions")
+        .set("Authorization", "other-tx-token")
+        .set("Idempotency-Key", "shared-key-001")
+        .send({
+          fromWalletId: otherWallet.id,
+          type: "EXPENSE",
+          amount: 100000,
+        });
+
+      expect(res1.status).toBe(201);
+      expect(res2.status).toBe(201);
+      expect(res1.body.data.id).not.toBe(res2.body.data.id);
+    });
+
+    it("should handle concurrent identical Idempotency-Key without double deducting or 500 error", async () => {
+      const [res1, res2] = await Promise.all([
+        request(app)
+          .post("/api/transactions")
+          .set("Authorization", "test-token")
+          .set("Idempotency-Key", "toctou-race-key-1")
+          .send({
+            fromWalletId: wallet1.id,
+            type: "EXPENSE",
+            amount: 300000,
+          }),
+        request(app)
+          .post("/api/transactions")
+          .set("Authorization", "test-token")
+          .set("Idempotency-Key", "toctou-race-key-1")
+          .send({
+            fromWalletId: wallet1.id,
+            type: "EXPENSE",
+            amount: 300000,
+          }),
+      ]);
+
+      expect([200, 201]).toContain(res1.status);
+      expect([200, 201]).toContain(res2.status);
+      expect(res1.body.data.id).toBe(res2.body.data.id);
+
+      const updatedWallet = await prismaClient.wallet.findUnique({
+        where: { id: wallet1.id },
+      });
+      expect(updatedWallet?.balance).toBe(700000n);
+    });
+
+    it("should return 404 instead of 401 for unknown routes without auth token", async () => {
+      const response = await request(app).get("/api/unknown-route-check");
+      expect(response.status).toBe(404);
+      expect(response.body.message).toBe("Route not found");
     });
   });
 });

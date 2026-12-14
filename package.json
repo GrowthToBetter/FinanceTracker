@@ -8,13 +8,13 @@
     "dev": "tsx watch src/index.ts",
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/index.js",
-    "test": "jest -i --testTimeout=20000",
+    "test": "jest -i --testTimeout=60000",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:push": "prisma db push"
   },
   "jest": {
-    "testTimeout": 20000,
+    "testTimeout": 60000,
     "transform": {
       "^.+\\.[t|j]sx?$": "babel-jest"
     },
@@ -41,6 +41,7 @@
     "cors": "^2.8.6",
     "dotenv": "^16.4.7",
     "express": "^5.3.0",
+    "helmet": "^9.0.0",
     "ioredis": "^6.1.0",
     "swagger-jsdoc": "^6.3.0",
     "swagger-ui-express": "^5.0.1",

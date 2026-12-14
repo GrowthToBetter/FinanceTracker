@@ -17,7 +17,7 @@ describe("Notification API & Threshold Alert", () => {
 
   beforeEach(async () => {
     testUser = await createTestUser();
-    category = await createTestCategory("Groceries");
+    category = await createTestCategory(testUser.id, "Groceries");
     wallet = await createTestWallet(testUser.id, "Main Wallet", "BANK", 5000000n);
   });
 
@@ -130,6 +130,27 @@ describe("Notification API & Threshold Alert", () => {
       expect(notifications.length).toBeGreaterThanOrEqual(1);
       const alert = notifications.find((n) => n.message.includes("85.00%"));
       expect(alert).toBeDefined();
+
+      await request(app)
+        .post("/api/transactions")
+        .set("Authorization", "test-token")
+        .set("Idempotency-Key", "threshold-alert-90")
+        .send({
+          fromWalletId: wallet.id,
+          categoryId: category.id,
+          type: "EXPENSE",
+          amount: 50000,
+        });
+
+      await new Promise((resolve) => setTimeout(resolve, 600));
+
+      const notificationsAfterSecond = await prismaClient.notification.findMany({
+        where: { userId: testUser.id },
+      });
+      const eightyAlerts = notificationsAfterSecond.filter((n) =>
+        n.message.startsWith("Warning [80%]:")
+      );
+      expect(eightyAlerts.length).toBe(1);
     });
   });
 });

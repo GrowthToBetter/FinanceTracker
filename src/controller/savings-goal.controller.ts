@@ -1,15 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import savingsGoalService from "../service/savings-goal.service.js";
-import { ResponseError } from "../error/response.error.js";
-
-const parseSavingsGoalId = (idParam: string | string[] | undefined): number => {
-  const rawId = Array.isArray(idParam) ? idParam[0] : idParam;
-  const id = Number(rawId);
-  if (!rawId || isNaN(id) || !Number.isInteger(id) || id <= 0) {
-    throw new ResponseError(400, "Invalid savings goal id");
-  }
-  return id;
-};
+import { parsePositiveIntId } from "../util/validation.util.js";
 
 const create = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -39,7 +30,7 @@ const list = async (req: Request, res: Response, next: NextFunction) => {
 
 const get = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const goalId = parseSavingsGoalId(req.params.id);
+    const goalId = parsePositiveIntId(req.params.id, "savings goal");
     const result = await savingsGoalService.get(req.user!.id, goalId);
     res.status(200).json({
       status: 200,
@@ -53,7 +44,7 @@ const get = async (req: Request, res: Response, next: NextFunction) => {
 
 const update = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const goalId = parseSavingsGoalId(req.params.id);
+    const goalId = parsePositiveIntId(req.params.id, "savings goal");
     const result = await savingsGoalService.update(
       req.user!.id,
       goalId,
@@ -75,7 +66,7 @@ const deleteSavingsGoal = async (
   next: NextFunction
 ) => {
   try {
-    const goalId = parseSavingsGoalId(req.params.id);
+    const goalId = parsePositiveIntId(req.params.id, "savings goal");
     const result = await savingsGoalService.deleteSavingsGoal(
       req.user!.id,
       goalId

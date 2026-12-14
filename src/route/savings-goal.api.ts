@@ -1,9 +1,7 @@
 import express from "express";
 import savingsGoalController from "../controller/savings-goal.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const savingsGoalRouter = express.Router();
-savingsGoalRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -52,7 +50,7 @@ savingsGoalRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-savingsGoalRouter.post("/api/savings-goals", savingsGoalController.create);
+savingsGoalRouter.post("/", savingsGoalController.create);
 
 /**
  * @openapi
@@ -83,7 +81,7 @@ savingsGoalRouter.post("/api/savings-goals", savingsGoalController.create);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-savingsGoalRouter.get("/api/savings-goals", savingsGoalController.list);
+savingsGoalRouter.get("/", savingsGoalController.list);
 
 /**
  * @openapi
@@ -132,7 +130,7 @@ savingsGoalRouter.get("/api/savings-goals", savingsGoalController.list);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-savingsGoalRouter.get("/api/savings-goals/:id", savingsGoalController.get);
+savingsGoalRouter.get("/:id", savingsGoalController.get);
 
 /**
  * @openapi
@@ -187,7 +185,7 @@ savingsGoalRouter.get("/api/savings-goals/:id", savingsGoalController.get);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-savingsGoalRouter.patch("/api/savings-goals/:id", savingsGoalController.update);
+savingsGoalRouter.patch("/:id", savingsGoalController.update);
 
 /**
  * @openapi
@@ -237,7 +235,7 @@ savingsGoalRouter.patch("/api/savings-goals/:id", savingsGoalController.update);
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
 savingsGoalRouter.delete(
-  "/api/savings-goals/:id",
+  "/:id",
   savingsGoalController.deleteSavingsGoal
 );
 

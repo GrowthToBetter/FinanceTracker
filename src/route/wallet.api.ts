@@ -1,9 +1,7 @@
 import express from "express";
 import walletController from "../controller/wallet.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const walletRouter = express.Router();
-walletRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -46,7 +44,7 @@ walletRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-walletRouter.post("/api/wallets", walletController.create);
+walletRouter.post("/", walletController.create);
 
 /**
  * @openapi
@@ -77,7 +75,7 @@ walletRouter.post("/api/wallets", walletController.create);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-walletRouter.get("/api/wallets", walletController.list);
+walletRouter.get("/", walletController.list);
 
 /**
  * @openapi
@@ -126,7 +124,7 @@ walletRouter.get("/api/wallets", walletController.list);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-walletRouter.get("/api/wallets/:id", walletController.get);
+walletRouter.get("/:id", walletController.get);
 
 /**
  * @openapi
@@ -181,7 +179,7 @@ walletRouter.get("/api/wallets/:id", walletController.get);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-walletRouter.patch("/api/wallets/:id", walletController.update);
+walletRouter.patch("/:id", walletController.update);
 
 /**
  * @openapi
@@ -230,6 +228,6 @@ walletRouter.patch("/api/wallets/:id", walletController.update);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-walletRouter.delete("/api/wallets/:id", walletController.deleteWallet);
+walletRouter.delete("/:id", walletController.deleteWallet);
 
 export { walletRouter };

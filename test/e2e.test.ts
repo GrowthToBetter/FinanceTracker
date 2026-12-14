@@ -124,11 +124,16 @@ describe("Automated End-to-End (E2E) Finance Tracker Flow", () => {
       });
     expect(transferRes.status).toBe(201);
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
-
-    const notifRes = await request(app)
-      .get("/api/notifications")
-      .set("Authorization", token);
+    let notifRes: any;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      notifRes = await request(app)
+        .get("/api/notifications")
+        .set("Authorization", token);
+      if (notifRes.body.data.length >= 1) {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
     expect(notifRes.status).toBe(200);
     expect(notifRes.body.data.length).toBeGreaterThanOrEqual(1);
 
@@ -145,11 +150,17 @@ describe("Automated End-to-End (E2E) Finance Tracker Flow", () => {
       .send({ format: "CSV" });
     expect(exportQueueRes.status).toBe(202);
 
-    await new Promise((resolve) => setTimeout(resolve, 600));
+    let exportDetailRes: any;
+    for (let attempt = 0; attempt < 15; attempt++) {
+      exportDetailRes = await request(app)
+        .get(`/api/reports/export/${exportQueueRes.body.data.jobId}`)
+        .set("Authorization", token);
+      if (exportDetailRes.body.data.status !== "PENDING") {
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    }
 
-    const exportDetailRes = await request(app)
-      .get(`/api/reports/export/${exportQueueRes.body.data.jobId}`)
-      .set("Authorization", token);
     expect(exportDetailRes.status).toBe(200);
     expect(exportDetailRes.body.data.status).toBe("COMPLETED");
     expect(exportDetailRes.body.data.totalRecords).toBe(2);

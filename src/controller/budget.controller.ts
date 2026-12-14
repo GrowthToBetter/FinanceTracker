@@ -1,15 +1,6 @@
 import { Request, Response, NextFunction } from "express";
 import budgetService from "../service/budget.service.js";
-import { ResponseError } from "../error/response.error.js";
-
-const parseBudgetId = (idParam: string | string[] | undefined): number => {
-  const rawId = Array.isArray(idParam) ? idParam[0] : idParam;
-  const id = Number(rawId);
-  if (!rawId || isNaN(id) || !Number.isInteger(id) || id <= 0) {
-    throw new ResponseError(400, "Invalid budget id");
-  }
-  return id;
-};
+import { parsePositiveIntId } from "../util/validation.util.js";
 
 const create = async (req: Request, res: Response, next: NextFunction) => {
   try {
@@ -39,7 +30,7 @@ const list = async (req: Request, res: Response, next: NextFunction) => {
 
 const get = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const budgetId = parseBudgetId(req.params.id);
+    const budgetId = parsePositiveIntId(req.params.id, "budget");
     const result = await budgetService.get(req.user!.id, budgetId);
     res.status(200).json({
       status: 200,
@@ -53,7 +44,7 @@ const get = async (req: Request, res: Response, next: NextFunction) => {
 
 const update = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const budgetId = parseBudgetId(req.params.id);
+    const budgetId = parsePositiveIntId(req.params.id, "budget");
     const result = await budgetService.update(req.user!.id, budgetId, req.body);
     res.status(200).json({
       status: 200,
@@ -67,7 +58,7 @@ const update = async (req: Request, res: Response, next: NextFunction) => {
 
 const deleteBudget = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const budgetId = parseBudgetId(req.params.id);
+    const budgetId = parsePositiveIntId(req.params.id, "budget");
     const result = await budgetService.deleteBudget(req.user!.id, budgetId);
     res.status(200).json({
       status: 200,

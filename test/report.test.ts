@@ -9,6 +9,20 @@ import {
   removeTestCategory,
 } from "./util-test.js";
 
+const pollExportResult = async (jobId: string, token = "test-token") => {
+  let resultRes: any;
+  for (let attempt = 0; attempt < 20; attempt++) {
+    resultRes = await request(app)
+      .get(`/api/reports/export/${jobId}`)
+      .set("Authorization", token);
+    if (resultRes.body?.data?.status !== "PENDING") {
+      return resultRes;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+  return resultRes;
+};
+
 describe("Async Export Report API (CSV & JSON)", () => {
   let testUser: any;
   let wallet: any;
@@ -17,7 +31,7 @@ describe("Async Export Report API (CSV & JSON)", () => {
   beforeEach(async () => {
     testUser = await createTestUser();
     wallet = await createTestWallet(testUser.id, "BCA Main", "BANK", 5000000n);
-    category = await createTestCategory("Office Supplies");
+    category = await createTestCategory(testUser.id, "Office Supplies");
 
     await request(app)
       .post("/api/transactions")
@@ -51,13 +65,7 @@ describe("Async Export Report API (CSV & JSON)", () => {
     expect(queueRes.body.data.format).toBe("CSV");
     expect(queueRes.body.message).toBe("Export report job queued");
 
-    const jobId = queueRes.body.data.jobId;
-
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    const resultRes = await request(app)
-      .get(`/api/reports/export/${jobId}`)
-      .set("Authorization", "test-token");
+    const resultRes = await pollExportResult(queueRes.body.data.jobId);
 
     expect(resultRes.status).toBe(200);
     expect(resultRes.body.data.status).toBe("COMPLETED");
@@ -78,13 +86,7 @@ describe("Async Export Report API (CSV & JSON)", () => {
       });
 
     expect(queueRes.status).toBe(202);
-    const jobId = queueRes.body.data.jobId;
-
-    await new Promise((resolve) => setTimeout(resolve, 800));
-
-    const resultRes = await request(app)
-      .get(`/api/reports/export/${jobId}`)
-      .set("Authorization", "test-token");
+    const resultRes = await pollExportResult(queueRes.body.data.jobId);
 
     expect(resultRes.status).toBe(200);
     expect(resultRes.body.data.status).toBe("COMPLETED");
@@ -92,6 +94,32 @@ describe("Async Export Report API (CSV & JSON)", () => {
     expect(Array.isArray(resultRes.body.data.content)).toBe(true);
     expect(resultRes.body.data.content[0].amount).toBe(250000);
     expect(resultRes.body.data.content[0].note).toBe("Printer ink");
+  });
+
+  it("should sanitize CSV formula injection payloads in exported reports", async () => {
+    await request(app)
+      .post("/api/transactions")
+      .set("Authorization", "test-token")
+      .set("Idempotency-Key", "export-formula-1")
+      .send({
+        fromWalletId: wallet.id,
+        categoryId: category.id,
+        type: "EXPENSE",
+        amount: 10000,
+        note: "=CMD|' /C calc'!A0",
+      });
+
+    const queueRes = await request(app)
+      .post("/api/reports/export")
+      .set("Authorization", "test-token")
+      .send({ format: "CSV" });
+
+    expect(queueRes.status).toBe(202);
+    const resultRes = await pollExportResult(queueRes.body.data.jobId);
+
+    expect(resultRes.status).toBe(200);
+    expect(resultRes.body.data.status).toBe("COMPLETED");
+    expect(resultRes.body.data.content).toContain("'=CMD|' /C calc'!A0");
   });
 
   it("should return 404 for unknown export jobId", async () => {

@@ -2,6 +2,7 @@ import "dotenv/config";
 import { Redis } from "ioredis";
 import { logger } from "./logging.js";
 
+const MAX_MEMORY_ENTRIES = 500;
 const memoryStore = new Map<string, { value: string; expiresAt: number }>();
 
 const redisUrl = process.env.REDIS_URL;
@@ -65,6 +66,22 @@ export const getDashboardSummaryCacheKey = (userId: number): string =>
 export const getDashboardCashflowCacheKey = (userId: number): string =>
   `dashboard:cashflow:${userId}`;
 
+const pruneMemoryStore = (): void => {
+  const now = Date.now();
+  for (const [k, entry] of memoryStore.entries()) {
+    if (now > entry.expiresAt) {
+      memoryStore.delete(k);
+    }
+  }
+  while (memoryStore.size >= MAX_MEMORY_ENTRIES) {
+    const oldestKey = memoryStore.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    memoryStore.delete(oldestKey);
+  }
+};
+
 const getFromMemory = <T>(key: string): T | null => {
   const entry = memoryStore.get(key);
   if (!entry) {
@@ -74,10 +91,16 @@ const getFromMemory = <T>(key: string): T | null => {
     memoryStore.delete(key);
     return null;
   }
+  memoryStore.delete(key);
+  memoryStore.set(key, entry);
   return JSON.parse(entry.value) as T;
 };
 
 const setInMemory = (key: string, serialized: string, ttlSeconds: number): void => {
+  memoryStore.delete(key);
+  if (memoryStore.size >= MAX_MEMORY_ENTRIES) {
+    pruneMemoryStore();
+  }
   memoryStore.set(key, {
     value: serialized,
     expiresAt: Date.now() + ttlSeconds * 1000,
@@ -109,12 +132,12 @@ export const setCache = async (
   ttlSeconds = 300
 ): Promise<void> => {
   const serialized = JSON.stringify(value);
-  setInMemory(key, serialized, ttlSeconds);
 
   if (redisClient && redisAvailable) {
     refStream();
     try {
       await redisClient.set(key, serialized, "EX", ttlSeconds);
+      return;
     } catch (err: any) {
       redisAvailable = false;
       logger.warn(`Redis SET fallback: ${err.message}`);
@@ -122,6 +145,8 @@ export const setCache = async (
       unrefStream();
     }
   }
+
+  setInMemory(key, serialized, ttlSeconds);
 };
 
 export const deleteCache = async (...keys: string[]): Promise<void> => {
@@ -140,6 +165,40 @@ export const deleteCache = async (...keys: string[]): Promise<void> => {
       unrefStream();
     }
   }
+};
+
+export const incrementRateLimitCounter = async (
+  key: string,
+  windowSeconds: number
+): Promise<number> => {
+  if (redisClient && redisAvailable) {
+    refStream();
+    try {
+      const count = await redisClient.incr(key);
+      if (count === 1) {
+        await redisClient.expire(key, windowSeconds);
+      }
+      return count;
+    } catch (err: any) {
+      redisAvailable = false;
+      logger.warn(`Redis INCR fallback: ${err.message}`);
+    } finally {
+      unrefStream();
+    }
+  }
+
+  const now = Date.now();
+  const existing = memoryStore.get(key);
+  if (!existing || now > existing.expiresAt) {
+    setInMemory(key, JSON.stringify(1), windowSeconds);
+    return 1;
+  }
+  const nextCount = (JSON.parse(existing.value) as number) + 1;
+  memoryStore.set(key, {
+    value: JSON.stringify(nextCount),
+    expiresAt: existing.expiresAt,
+  });
+  return nextCount;
 };
 
 export const invalidateDashboardCache = async (userId: number): Promise<void> => {

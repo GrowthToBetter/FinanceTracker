@@ -1,6 +1,13 @@
 import { prismaClient } from "../web/database.js";
 import { Budget } from "@prisma/client";
 
+interface MonthlyCategoryUsageRow {
+  categoryId: number;
+  month: number;
+  year: number;
+  total: bigint;
+}
+
 const create = async (data: {
   userId: number;
   categoryId: number;
@@ -17,7 +24,7 @@ const findByUserCategoryMonthYear = async (
   userId: number,
   categoryId: number,
   month: number,
-  year: number,
+  year: number
 ): Promise<Budget | null> => {
   return prismaClient.budget.findUnique({
     where: {
@@ -67,7 +74,7 @@ const getUsedAmount = async (
   userId: number,
   categoryId: number,
   month: number,
-  year: number,
+  year: number
 ): Promise<bigint> => {
   const startDate = new Date(Date.UTC(year, month - 1, 1, 0, 0, 0, 0));
   const endDate = new Date(Date.UTC(year, month, 0, 23, 59, 59, 999));
@@ -89,6 +96,30 @@ const getUsedAmount = async (
   return result._sum.amount ?? 0n;
 };
 
+const getUsedAmountsMapByUserId = async (
+  userId: number
+): Promise<Map<string, bigint>> => {
+  const rows: MonthlyCategoryUsageRow[] = await prismaClient.$queryRaw`
+    SELECT
+      "categoryId",
+      EXTRACT(MONTH FROM ("date" AT TIME ZONE 'UTC'))::int AS month,
+      EXTRACT(YEAR FROM ("date" AT TIME ZONE 'UTC'))::int AS year,
+      COALESCE(SUM(amount), 0)::bigint AS total
+    FROM "Transaction"
+    WHERE "userId" = ${userId}
+      AND type = 'EXPENSE'
+      AND status = 'POSTED'
+      AND "categoryId" IS NOT NULL
+    GROUP BY "categoryId", month, year
+  `;
+
+  const usageMap = new Map<string, bigint>();
+  for (const row of rows) {
+    usageMap.set(`${row.categoryId}-${row.month}-${row.year}`, BigInt(row.total));
+  }
+  return usageMap;
+};
+
 export default {
   create,
   findByUserCategoryMonthYear,
@@ -97,4 +128,5 @@ export default {
   update,
   deleteById,
   getUsedAmount,
+  getUsedAmountsMapByUserId,
 };

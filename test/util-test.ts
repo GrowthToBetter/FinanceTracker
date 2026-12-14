@@ -10,28 +10,42 @@ const removeTestUser = async (email = "testuser@example.com") => {
 
   if (user) {
     await invalidateDashboardCache(user.id);
-    await prismaClient.notification.deleteMany({
-      where: { userId: user.id },
-    });
-    await prismaClient.transaction.deleteMany({
-      where: { userId: user.id },
-    });
-    await prismaClient.budget.deleteMany({
-      where: { userId: user.id },
-    });
-    await prismaClient.savingsGoal.deleteMany({
-      where: { userId: user.id },
-    });
-    await prismaClient.wallet.deleteMany({
-      where: { userId: user.id },
-    });
-    await prismaClient.user.delete({
-      where: { id: user.id },
-    });
+    await prismaClient.$transaction([
+      prismaClient.notification.deleteMany({
+        where: { userId: user.id },
+      }),
+      prismaClient.transaction.deleteMany({
+        where: {
+          OR: [
+            { userId: user.id },
+            { fromWallet: { userId: user.id } },
+            { toWallet: { userId: user.id } },
+          ],
+        },
+      }),
+      prismaClient.budget.deleteMany({
+        where: { userId: user.id },
+      }),
+      prismaClient.savingsGoal.deleteMany({
+        where: { userId: user.id },
+      }),
+      prismaClient.category.deleteMany({
+        where: { userId: user.id },
+      }),
+      prismaClient.wallet.deleteMany({
+        where: { userId: user.id },
+      }),
+      prismaClient.user.delete({
+        where: { id: user.id },
+      }),
+    ]);
   }
 };
 
-const createTestUser = async (email = "testuser@example.com") => {
+const createTestUser = async (
+  email = "testuser@example.com",
+  token = "test-token"
+) => {
   await removeTestUser(email);
   const hashedPassword = await bcrypt.hash("password123", 10);
   return prismaClient.user.create({
@@ -39,7 +53,7 @@ const createTestUser = async (email = "testuser@example.com") => {
       name: "Test User",
       email,
       password: hashedPassword,
-      token: "test-token",
+      token,
     },
   });
 };
@@ -65,22 +79,25 @@ const removeTestCategory = async (name = "Test Category") => {
     where: { name },
   });
 
-  for (const cat of categories) {
-    await prismaClient.budget.deleteMany({
-      where: { categoryId: cat.id },
-    });
-    await prismaClient.transaction.deleteMany({
-      where: { categoryId: cat.id },
-    });
-    await prismaClient.category.delete({
-      where: { id: cat.id },
-    });
+  const categoryIds = categories.map((cat) => cat.id);
+  if (categoryIds.length > 0) {
+    await prismaClient.$transaction([
+      prismaClient.budget.deleteMany({
+        where: { categoryId: { in: categoryIds } },
+      }),
+      prismaClient.transaction.deleteMany({
+        where: { categoryId: { in: categoryIds } },
+      }),
+      prismaClient.category.deleteMany({
+        where: { id: { in: categoryIds } },
+      }),
+    ]);
   }
 };
 
-const createTestCategory = async (name = "Test Category") => {
+const createTestCategory = async (userId: number, name = "Test Category") => {
   return prismaClient.category.create({
-    data: { name },
+    data: { userId, name },
   });
 };
 

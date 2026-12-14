@@ -1,10 +1,8 @@
 import express from "express";
 import transactionController from "../controller/transaction.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 import { idempotencyMiddleware } from "../middleware/idempotency.middleware.js";
 
 const transactionRouter = express.Router();
-transactionRouter.use(authMiddleware);
 
 
 /**
@@ -61,7 +59,7 @@ transactionRouter.use(authMiddleware);
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
 transactionRouter.post(
-  "/api/transactions",
+  "/",
   idempotencyMiddleware,
   transactionController.create
 );
@@ -120,7 +118,7 @@ transactionRouter.post(
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
 transactionRouter.post(
-  "/api/transactions/transfer",
+  "/transfer",
   idempotencyMiddleware,
   transactionController.transfer
 );
@@ -193,7 +191,7 @@ transactionRouter.post(
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-transactionRouter.get("/api/transactions", transactionController.list);
+transactionRouter.get("/", transactionController.list);
 
 
 /**
@@ -237,7 +235,7 @@ transactionRouter.get("/api/transactions", transactionController.list);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-transactionRouter.get("/api/transactions/:id", transactionController.get);
+transactionRouter.get("/:id", transactionController.get);
 
 /**
  * @openapi
@@ -287,7 +285,7 @@ transactionRouter.get("/api/transactions/:id", transactionController.get);
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
 transactionRouter.post(
-  "/api/transactions/:id/void",
+  "/:id/void",
   transactionController.voidTransaction
 );
 

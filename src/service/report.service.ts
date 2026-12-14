@@ -5,6 +5,7 @@ import { getCache, setCache } from "../web/redis.js";
 import { logger } from "../web/logging.js";
 import { ResponseError } from "../error/response.error.js";
 import { validate } from "../validation/validation.js";
+import { escapeCsvField } from "../util/validation.util.js";
 import {
   exportReportValidation,
   ExportReportRequest,
@@ -25,17 +26,6 @@ export interface ExportJobRecord {
 
 export const getExportJobCacheKey = (userId: number, jobId: string): string =>
   `report:export:${userId}:${jobId}`;
-
-const escapeCsvField = (value: string | number | null | undefined): string => {
-  if (value === null || value === undefined) {
-    return "";
-  }
-  const str = String(value);
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-};
 
 const processExportJob = async (
   userId: number,

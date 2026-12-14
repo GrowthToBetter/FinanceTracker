@@ -8,10 +8,10 @@ import {
   UpdateCategoryRequest,
 } from "../validation/category.validation.js";
 
-const create = async (request: CreateCategoryRequest) => {
+const create = async (userId: number, request: CreateCategoryRequest) => {
   const data = validate(createCategoryValidation, request);
 
-  const category = await categoryRepository.create(data.name);
+  const category = await categoryRepository.create(userId, data.name);
 
   return {
     id: category.id,
@@ -20,8 +20,8 @@ const create = async (request: CreateCategoryRequest) => {
   };
 };
 
-const list = async () => {
-  const categories = await categoryRepository.findAll();
+const list = async (userId: number) => {
+  const categories = await categoryRepository.findAllByUserId(userId);
 
   return categories.map((category) => ({
     id: category.id,
@@ -30,10 +30,17 @@ const list = async () => {
   }));
 };
 
-const update = async (id: number, request: UpdateCategoryRequest) => {
+const update = async (
+  userId: number,
+  id: number,
+  request: UpdateCategoryRequest
+) => {
   const data = validate(updateCategoryValidation, request);
 
-  const existingCategory = await categoryRepository.findById(id);
+  const existingCategory = await categoryRepository.findByIdAndUserId(
+    id,
+    userId
+  );
   if (!existingCategory) {
     throw new ResponseError(404, "Category not found");
   }
@@ -46,8 +53,11 @@ const update = async (id: number, request: UpdateCategoryRequest) => {
   };
 };
 
-const deleteCategory = async (id: number) => {
-  const existingCategory = await categoryRepository.findById(id);
+const deleteCategory = async (userId: number, id: number) => {
+  const existingCategory = await categoryRepository.findByIdAndUserId(
+    id,
+    userId
+  );
   if (!existingCategory) {
     throw new ResponseError(404, "Category not found");
   }

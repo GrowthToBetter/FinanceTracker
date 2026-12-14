@@ -19,7 +19,10 @@ const calculatePercentage = (used: bigint, total: bigint): number => {
 const create = async (userId: number, request: CreateBudgetRequest) => {
   const data = validate(createBudgetValidation, request);
 
-  const category = await categoryRepository.findById(data.categoryId);
+  const category = await categoryRepository.findByIdAndUserId(
+    data.categoryId,
+    userId
+  );
   if (!category) {
     throw new ResponseError(404, "Category not found");
   }
@@ -52,29 +55,25 @@ const create = async (userId: number, request: CreateBudgetRequest) => {
 };
 
 const list = async (userId: number) => {
-  const budgets = await budgetRepository.findManyByUserId(userId);
+  const [budgets, usageMap] = await Promise.all([
+    budgetRepository.findManyByUserId(userId),
+    budgetRepository.getUsedAmountsMapByUserId(userId),
+  ]);
 
-  return Promise.all(
-    budgets.map(async (b) => {
-      const usedAmount = await budgetRepository.getUsedAmount(
-        userId,
-        b.categoryId,
-        b.month,
-        b.year
-      );
+  return budgets.map((b) => {
+    const usedAmount = usageMap.get(`${b.categoryId}-${b.month}-${b.year}`) ?? 0n;
 
-      return {
-        id: b.id,
-        categoryId: b.categoryId,
-        categoryName: b.category.name,
-        amount: b.amount,
-        usedAmount,
-        percentageUsed: calculatePercentage(usedAmount, b.amount),
-        month: b.month,
-        year: b.year,
-      };
-    })
-  );
+    return {
+      id: b.id,
+      categoryId: b.categoryId,
+      categoryName: b.category.name,
+      amount: b.amount,
+      usedAmount,
+      percentageUsed: calculatePercentage(usedAmount, b.amount),
+      month: b.month,
+      year: b.year,
+    };
+  });
 };
 
 const get = async (userId: number, budgetId: number) => {

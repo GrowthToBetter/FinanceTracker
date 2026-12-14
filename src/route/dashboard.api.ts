@@ -1,9 +1,7 @@
 import express from "express";
 import dashboardController from "../controller/dashboard.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const dashboardRouter = express.Router();
-dashboardRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -34,7 +32,7 @@ dashboardRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-dashboardRouter.get("/api/dashboard/summary", dashboardController.getSummary);
+dashboardRouter.get("/summary", dashboardController.getSummary);
 
 /**
  * @openapi
@@ -65,6 +63,6 @@ dashboardRouter.get("/api/dashboard/summary", dashboardController.getSummary);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-dashboardRouter.get("/api/dashboard/cashflow", dashboardController.getCashflow);
+dashboardRouter.get("/cashflow", dashboardController.getCashflow);
 
 export { dashboardRouter };

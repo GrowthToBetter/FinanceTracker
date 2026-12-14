@@ -15,15 +15,17 @@ export const idempotencyMiddleware = async (
 
     const idempotencyKey = rawKey.trim();
     if (idempotencyKey.length > 255) {
-      throw new ResponseError(400, "Idempotency-Key must not exceed 255 characters");
+      throw new ResponseError(
+        400,
+        "Idempotency-Key must not exceed 255 characters"
+      );
     }
 
-    const existingTransaction = await transactionRepository.findByIdempotencyKey(idempotencyKey);
-    if (existingTransaction) {
-      if (req.user && existingTransaction.userId !== req.user.id) {
-        throw new ResponseError(409, "Idempotency key collision");
-      }
+    const userId = req.user!.id;
+    const existingTransaction =
+      await transactionRepository.findByIdempotencyKey(userId, idempotencyKey);
 
+    if (existingTransaction) {
       res.status(200).json({
         status: 200,
         data: existingTransaction,

@@ -88,36 +88,18 @@ const getCashflow = async (userId: number): Promise<CashflowItem[]> => {
     return cached;
   }
 
-  const transactions =
-    await dashboardRepository.findPostedIncomeAndExpenseTransactions(userId);
+  const rows = await dashboardRepository.getDailyCashflow(userId);
 
-  const grouped = new Map<string, { income: bigint; expense: bigint }>();
-
-  for (const tx of transactions) {
-    const dateKey = tx.date.toISOString().slice(0, 10);
-    const current = grouped.get(dateKey) ?? { income: 0n, expense: 0n };
-
-    if (tx.type === "INCOME") {
-      current.income += tx.amount;
-    } else if (tx.type === "EXPENSE") {
-      current.expense += tx.amount;
-    }
-
-    grouped.set(dateKey, current);
-  }
-
-  const cashflow: CashflowItem[] = Array.from(grouped.entries())
-    .sort(([dateA], [dateB]) => dateA.localeCompare(dateB))
-    .map(([date, totals]) => {
-      const income = Number(totals.income);
-      const expense = Number(totals.expense);
-      return {
-        date,
-        income,
-        expense,
-        net: income - expense,
-      };
-    });
+  const cashflow: CashflowItem[] = rows.map((row) => {
+    const income = Number(row.income);
+    const expense = Number(row.expense);
+    return {
+      date: row.date,
+      income,
+      expense,
+      net: income - expense,
+    };
+  });
 
   await setCache(cacheKey, cashflow, CACHE_TTL_SECONDS);
 

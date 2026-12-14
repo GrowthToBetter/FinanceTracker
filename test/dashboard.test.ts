@@ -25,7 +25,7 @@ describe("Dashboard API & Redis Caching", () => {
     testUser = await createTestUser();
     wallet1 = await createTestWallet(testUser.id, "BCA Payroll Account", "BANK", 10000000n);
     wallet2 = await createTestWallet(testUser.id, "Cash Wallet", "CASH", 1000000n);
-    category = await createTestCategory("Groceries");
+    category = await createTestCategory(testUser.id, "Groceries");
   });
 
   afterEach(async () => {

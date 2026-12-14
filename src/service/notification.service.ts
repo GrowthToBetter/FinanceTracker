@@ -18,7 +18,7 @@ const markAsRead = async (userId: number, notificationId: number) => {
     userId,
   );
   if (!notification) {
-    return new ResponseError(404, "Notification not found");
+    throw new ResponseError(404, "Notification not found");
   }
   const update = await notificationRepository.markAsRead(notificationId);
   return {

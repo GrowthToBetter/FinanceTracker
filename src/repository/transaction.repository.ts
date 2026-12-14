@@ -1,11 +1,22 @@
 import { prismaClient } from "../web/database.js";
-import { Transaction, TransactionType } from "@prisma/client";
+import { Transaction, TransactionStatus, TransactionType } from "@prisma/client";
 import { ListTransactionsRequest } from "../validation/transaction.validation.js";
+import { buildTransactionWhereClause } from "../util/validation.util.js";
 
 interface LockedWallet {
   id: number;
   userId: number;
   balance: bigint;
+}
+
+interface LockedTransaction {
+  id: number;
+  userId: number;
+  fromWalletId: number;
+  toWalletId: number | null;
+  type: TransactionType;
+  status: TransactionStatus;
+  amount: bigint;
 }
 
 const findById = async (id: number): Promise<Transaction | null> => {
@@ -24,10 +35,16 @@ const findByIdAndUserId = async (
 };
 
 const findByIdempotencyKey = async (
+  userId: number,
   key: string
 ): Promise<Transaction | null> => {
   return prismaClient.transaction.findUnique({
-    where: { idempotencyKey: key },
+    where: {
+      userId_idempotencyKey: {
+        userId,
+        idempotencyKey: key,
+      },
+    },
   });
 };
 
@@ -35,41 +52,7 @@ const findMany = async (
   userId: number,
   filters: ListTransactionsRequest
 ): Promise<{ transactions: Transaction[]; total: number }> => {
-  const where: any = { userId };
-
-  if (filters.type) {
-    where.type = filters.type as TransactionType;
-  }
-
-  if (filters.status) {
-    where.status = filters.status;
-  }
-
-  if (filters.walletId) {
-    where.OR = [
-      { fromWalletId: filters.walletId },
-      { toWalletId: filters.walletId },
-    ];
-  }
-
-  if (filters.categoryId) {
-    where.categoryId = filters.categoryId;
-  }
-
-  if (filters.startDate || filters.endDate) {
-    where.date = {};
-    if (filters.startDate) {
-      where.date.gte = new Date(filters.startDate);
-    }
-    if (filters.endDate) {
-      const endStr =
-        filters.endDate.length === 10
-          ? `${filters.endDate}T23:59:59.999Z`
-          : filters.endDate;
-      where.date.lte = new Date(endStr);
-    }
-  }
-
+  const where = buildTransactionWhereClause(userId, filters);
   const skip = (filters.page - 1) * filters.size;
 
   const [transactions, total] = await Promise.all([
@@ -91,7 +74,7 @@ const lockWallet = async (
 ): Promise<LockedWallet | null> => {
   const rows: LockedWallet[] = await tx.$queryRaw`
     SELECT id, "userId", balance
-    FROM "finance_tracker"."Wallet"
+    FROM "Wallet"
     WHERE id = ${walletId}
     FOR UPDATE
   `;
@@ -108,12 +91,26 @@ const lockWalletsOrdered = async (
 
   const rows: LockedWallet[] = await tx.$queryRaw`
     SELECT id, "userId", balance
-    FROM "finance_tracker"."Wallet"
+    FROM "Wallet"
     WHERE id IN (${firstId}, ${secondId})
     ORDER BY id ASC
     FOR UPDATE
   `;
   return rows;
+};
+
+const lockTransaction = async (
+  tx: any,
+  transactionId: number,
+  userId: number
+): Promise<LockedTransaction | null> => {
+  const rows: LockedTransaction[] = await tx.$queryRaw`
+    SELECT id, "userId", "fromWalletId", "toWalletId", type::text AS type, status::text AS status, amount
+    FROM "Transaction"
+    WHERE id = ${transactionId} AND "userId" = ${userId}
+    FOR UPDATE
+  `;
+  return rows[0] ?? null;
 };
 
 export default {
@@ -123,4 +120,5 @@ export default {
   findMany,
   lockWallet,
   lockWalletsOrdered,
+  lockTransaction,
 };

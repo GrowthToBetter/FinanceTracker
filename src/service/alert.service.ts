@@ -19,11 +19,14 @@ export const checkBudgetThreshold = async (
       year
     );
 
-    if (!budget) {
+    if (!budget || budget.amount <= 0n) {
       return;
     }
 
-    const category = await categoryRepository.findById(categoryId);
+    const category = await categoryRepository.findByIdAndUserId(
+      categoryId,
+      userId
+    );
     const categoryName = category?.name ?? "Category";
 
     const usedAmount = await budgetRepository.getUsedAmount(
@@ -36,17 +39,29 @@ export const checkBudgetThreshold = async (
     const percentage = (Number(usedAmount) / Number(budget.amount)) * 100;
     const percentageFixed = percentage.toFixed(2);
 
-    let message: string | null = null;
-
+    let tier: "100%" | "80%" | null = null;
     if (percentage >= 100) {
-      message = `Warning: ${categoryName} budget reached ${percentageFixed}% of monthly limit`;
+      tier = "100%";
     } else if (percentage >= 80) {
-      message = `Warning: ${categoryName} budget reached ${percentageFixed}% of monthly limit`;
+      tier = "80%";
     }
 
-    if (message) {
-      await notificationRepository.create(userId, message);
+    if (!tier) {
+      return;
     }
+
+    const prefix = `Warning [${tier}]: ${categoryName} budget (${month}/${year})`;
+    const alreadySent = await notificationRepository.existsByUserAndMessagePrefix(
+      userId,
+      prefix
+    );
+
+    if (alreadySent) {
+      return;
+    }
+
+    const message = `${prefix} reached ${percentageFixed}% of monthly limit`;
+    await notificationRepository.create(userId, message);
   } catch (err: any) {
     logger.error(`Failed to process budget alert: ${err.message}`);
   }

@@ -1,9 +1,7 @@
 import express from "express";
 import budgetController from "../controller/budget.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const budgetRouter = express.Router();
-budgetRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -52,7 +50,7 @@ budgetRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-budgetRouter.post("/api/budgets", budgetController.create);
+budgetRouter.post("/", budgetController.create);
 
 /**
  * @openapi
@@ -83,7 +81,7 @@ budgetRouter.post("/api/budgets", budgetController.create);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-budgetRouter.get("/api/budgets", budgetController.list);
+budgetRouter.get("/", budgetController.list);
 
 /**
  * @openapi
@@ -126,7 +124,7 @@ budgetRouter.get("/api/budgets", budgetController.list);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-budgetRouter.get("/api/budgets/:id", budgetController.get);
+budgetRouter.get("/:id", budgetController.get);
 
 /**
  * @openapi
@@ -181,7 +179,7 @@ budgetRouter.get("/api/budgets/:id", budgetController.get);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-budgetRouter.patch("/api/budgets/:id", budgetController.update);
+budgetRouter.patch("/:id", budgetController.update);
 
 /**
  * @openapi
@@ -230,6 +228,6 @@ budgetRouter.patch("/api/budgets/:id", budgetController.update);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-budgetRouter.delete("/api/budgets/:id", budgetController.deleteBudget);
+budgetRouter.delete("/:id", budgetController.deleteBudget);
 
 export { budgetRouter };

@@ -17,7 +17,7 @@ describe("Budget API", () => {
 
   beforeEach(async () => {
     testUser = await createTestUser();
-    category = await createTestCategory("Dining");
+    category = await createTestCategory(testUser.id, "Dining");
     wallet = await createTestWallet(testUser.id, "BCA Account", "BANK", 5000000n);
   });
 

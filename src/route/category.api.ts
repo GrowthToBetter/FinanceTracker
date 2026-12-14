@@ -1,9 +1,7 @@
 import express from "express";
 import categoryController from "../controller/category.controller.js";
-import { authMiddleware } from "../middleware/auth.middleware.js";
 
 const categoryRouter = express.Router();
-categoryRouter.use(authMiddleware);
 
 /**
  * @openapi
@@ -46,7 +44,7 @@ categoryRouter.use(authMiddleware);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-categoryRouter.post("/api/categories", categoryController.create);
+categoryRouter.post("/", categoryController.create);
 
 /**
  * @openapi
@@ -77,7 +75,7 @@ categoryRouter.post("/api/categories", categoryController.create);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-categoryRouter.get("/api/categories", categoryController.list);
+categoryRouter.get("/", categoryController.list);
 
 /**
  * @openapi
@@ -132,7 +130,7 @@ categoryRouter.get("/api/categories", categoryController.list);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-categoryRouter.patch("/api/categories/:id", categoryController.update);
+categoryRouter.patch("/:id", categoryController.update);
 
 /**
  * @openapi
@@ -181,6 +179,6 @@ categoryRouter.patch("/api/categories/:id", categoryController.update);
  *             schema:
  *               $ref: '#/components/schemas/ErrorResponse500'
  */
-categoryRouter.delete("/api/categories/:id", categoryController.deleteCategory);
+categoryRouter.delete("/:id", categoryController.deleteCategory);
 
 export { categoryRouter };

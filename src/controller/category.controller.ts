@@ -1,19 +1,10 @@
 import { Request, Response, NextFunction } from "express";
 import categoryService from "../service/category.service.js";
-import { ResponseError } from "../error/response.error.js";
-
-const parseCategoryId = (idParam: string | string[] | undefined): number => {
-  const rawId = Array.isArray(idParam) ? idParam[0] : idParam;
-  const id = Number(rawId);
-  if (!rawId || isNaN(id) || !Number.isInteger(id) || id <= 0) {
-    throw new ResponseError(400, "Invalid category id");
-  }
-  return id;
-};
+import { parsePositiveIntId } from "../util/validation.util.js";
 
 const create = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await categoryService.create(req.body);
+    const result = await categoryService.create(req.user!.id, req.body);
     res.status(201).json({
       status: 201,
       data: result,
@@ -26,7 +17,7 @@ const create = async (req: Request, res: Response, next: NextFunction) => {
 
 const list = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const result = await categoryService.list();
+    const result = await categoryService.list(req.user!.id);
     res.status(200).json({
       status: 200,
       data: result,
@@ -39,8 +30,12 @@ const list = async (req: Request, res: Response, next: NextFunction) => {
 
 const update = async (req: Request, res: Response, next: NextFunction) => {
   try {
-    const categoryId = parseCategoryId(req.params.id);
-    const result = await categoryService.update(categoryId, req.body);
+    const categoryId = parsePositiveIntId(req.params.id, "category");
+    const result = await categoryService.update(
+      req.user!.id,
+      categoryId,
+      req.body
+    );
     res.status(200).json({
       status: 200,
       data: result,
@@ -51,10 +46,17 @@ const update = async (req: Request, res: Response, next: NextFunction) => {
   }
 };
 
-const deleteCategory = async (req: Request, res: Response, next: NextFunction) => {
+const deleteCategory = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => {
   try {
-    const categoryId = parseCategoryId(req.params.id);
-    const result = await categoryService.deleteCategory(categoryId);
+    const categoryId = parsePositiveIntId(req.params.id, "category");
+    const result = await categoryService.deleteCategory(
+      req.user!.id,
+      categoryId
+    );
     res.status(200).json({
       status: 200,
       data: result,

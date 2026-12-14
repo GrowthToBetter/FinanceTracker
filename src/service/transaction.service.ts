@@ -1,3 +1,4 @@
+import { Prisma } from "@prisma/client";
 import { prismaClient } from "../web/database.js";
 import { invalidateDashboardCache } from "../web/redis.js";
 import transactionRepository from "../repository/transaction.repository.js";
@@ -13,6 +14,13 @@ import {
   ListTransactionsRequest,
 } from "../validation/transaction.validation.js";
 
+const isUniqueConstraintError = (error: unknown): boolean => {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2002"
+  );
+};
+
 const create = async (
   userId: number,
   idempotencyKey: string,
@@ -21,60 +29,74 @@ const create = async (
   const data = validate(createTransactionValidation, request);
   const amountBigInt = BigInt(data.amount);
 
-  const result = await prismaClient.$transaction(async (tx) => {
-    const wallet = await transactionRepository.lockWallet(tx, data.fromWalletId);
-    if (!wallet || wallet.userId !== userId) {
-      throw new ResponseError(404, "Wallet not found");
-    }
-
-    if (data.categoryId) {
-      const category = await tx.category.findUnique({
-        where: { id: data.categoryId },
-      });
-      if (!category) {
-        throw new ResponseError(404, "Category not found");
+  try {
+    const result = await prismaClient.$transaction(async (tx) => {
+      const wallet = await transactionRepository.lockWallet(
+        tx,
+        data.fromWalletId
+      );
+      if (!wallet || wallet.userId !== userId) {
+        throw new ResponseError(404, "Wallet not found");
       }
-    }
 
-    if (data.type === "EXPENSE") {
-      if (wallet.balance < amountBigInt) {
-        throw new ResponseError(400, "Insufficient wallet balance");
+      if (data.categoryId) {
+        const category = await tx.category.findFirst({
+          where: { id: data.categoryId, userId },
+        });
+        if (!category) {
+          throw new ResponseError(404, "Category not found");
+        }
       }
-      await tx.wallet.update({
-        where: { id: data.fromWalletId },
-        data: { balance: { decrement: amountBigInt } },
-      });
-    } else {
-      await tx.wallet.update({
-        where: { id: data.fromWalletId },
-        data: { balance: { increment: amountBigInt } },
-      });
-    }
 
-    const transaction = await tx.transaction.create({
-      data: {
-        userId,
-        fromWalletId: data.fromWalletId,
-        categoryId: data.categoryId,
-        type: data.type,
-        status: "POSTED",
-        amount: amountBigInt,
-        note: data.note,
-        idempotencyKey,
-        date: data.date ? new Date(data.date) : new Date(),
-      },
+      if (data.type === "EXPENSE") {
+        if (wallet.balance < amountBigInt) {
+          throw new ResponseError(400, "Insufficient wallet balance");
+        }
+        await tx.wallet.update({
+          where: { id: data.fromWalletId },
+          data: { balance: { decrement: amountBigInt } },
+        });
+      } else {
+        await tx.wallet.update({
+          where: { id: data.fromWalletId },
+          data: { balance: { increment: amountBigInt } },
+        });
+      }
+
+      return tx.transaction.create({
+        data: {
+          userId,
+          fromWalletId: data.fromWalletId,
+          categoryId: data.categoryId,
+          type: data.type,
+          status: "POSTED",
+          amount: amountBigInt,
+          note: data.note,
+          idempotencyKey,
+          date: data.date ? new Date(data.date) : new Date(),
+        },
+      });
     });
 
-    return transaction;
-  });
+    await invalidateDashboardCache(userId);
 
-  await invalidateDashboardCache(userId);
+    if (data.type === "EXPENSE" && data.categoryId) {
+      checkBudgetThreshold(userId, data.categoryId, result.date);
+    }
 
-  if (data.type === "EXPENSE" && data.categoryId) {
-    checkBudgetThreshold(userId, data.categoryId, result.date);
+    return { transaction: result, replayed: false };
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const existing = await transactionRepository.findByIdempotencyKey(
+        userId,
+        idempotencyKey
+      );
+      if (existing) {
+        return { transaction: existing, replayed: true };
+      }
+    }
+    throw error;
   }
-
-  return result;
 };
 
 const transfer = async (
@@ -85,68 +107,85 @@ const transfer = async (
   const data = validate(createTransferValidation, request);
 
   if (data.fromWalletId === data.toWalletId) {
-    throw new ResponseError(400, "Source and destination wallet cannot be the same");
+    throw new ResponseError(
+      400,
+      "Source and destination wallet cannot be the same"
+    );
   }
 
   const amountBigInt = BigInt(data.amount);
 
-  const result = await prismaClient.$transaction(async (tx) => {
-    const wallets = await transactionRepository.lockWalletsOrdered(
-      tx,
-      data.fromWalletId,
-      data.toWalletId
-    );
+  try {
+    const result = await prismaClient.$transaction(async (tx) => {
+      const wallets = await transactionRepository.lockWalletsOrdered(
+        tx,
+        data.fromWalletId,
+        data.toWalletId
+      );
 
-    const fromWallet = wallets.find(
-      (w) => w.id === data.fromWalletId && w.userId === userId
-    );
-    const toWallet = wallets.find(
-      (w) => w.id === data.toWalletId && w.userId === userId
-    );
+      const fromWallet = wallets.find(
+        (w) => w.id === data.fromWalletId && w.userId === userId
+      );
+      const toWallet = wallets.find(
+        (w) => w.id === data.toWalletId && w.userId === userId
+      );
 
-    if (!fromWallet || !toWallet) {
-      throw new ResponseError(404, "Wallet not found");
-    }
+      if (!fromWallet || !toWallet) {
+        throw new ResponseError(404, "Wallet not found");
+      }
 
-    if (fromWallet.balance < amountBigInt) {
-      throw new ResponseError(400, "Insufficient wallet balance");
-    }
+      if (fromWallet.balance < amountBigInt) {
+        throw new ResponseError(400, "Insufficient wallet balance");
+      }
 
-    await tx.wallet.update({
-      where: { id: data.fromWalletId },
-      data: { balance: { decrement: amountBigInt } },
+      await tx.wallet.update({
+        where: { id: data.fromWalletId },
+        data: { balance: { decrement: amountBigInt } },
+      });
+
+      await tx.wallet.update({
+        where: { id: data.toWalletId },
+        data: { balance: { increment: amountBigInt } },
+      });
+
+      return tx.transaction.create({
+        data: {
+          userId,
+          fromWalletId: data.fromWalletId,
+          toWalletId: data.toWalletId,
+          type: "TRANSFER",
+          status: "POSTED",
+          amount: amountBigInt,
+          note: data.note,
+          idempotencyKey,
+          date: data.date ? new Date(data.date) : new Date(),
+        },
+      });
     });
 
-    await tx.wallet.update({
-      where: { id: data.toWalletId },
-      data: { balance: { increment: amountBigInt } },
-    });
+    await invalidateDashboardCache(userId);
 
-    const transaction = await tx.transaction.create({
-      data: {
+    return { transaction: result, replayed: false };
+  } catch (error) {
+    if (isUniqueConstraintError(error)) {
+      const existing = await transactionRepository.findByIdempotencyKey(
         userId,
-        fromWalletId: data.fromWalletId,
-        toWalletId: data.toWalletId,
-        type: "TRANSFER",
-        status: "POSTED",
-        amount: amountBigInt,
-        note: data.note,
-        idempotencyKey,
-        date: data.date ? new Date(data.date) : new Date(),
-      },
-    });
-
-    return transaction;
-  });
-
-  await invalidateDashboardCache(userId);
-
-  return result;
+        idempotencyKey
+      );
+      if (existing) {
+        return { transaction: existing, replayed: true };
+      }
+    }
+    throw error;
+  }
 };
 
 const list = async (userId: number, request: ListTransactionsRequest) => {
   const data = validate(listTransactionsValidation, request);
-  const { transactions, total } = await transactionRepository.findMany(userId, data);
+  const { transactions, total } = await transactionRepository.findMany(
+    userId,
+    data
+  );
 
   const totalPage = Math.ceil(total / data.size);
 
@@ -185,9 +224,11 @@ const get = async (userId: number, transactionId: number) => {
 
 const voidTransaction = async (userId: number, transactionId: number) => {
   const result = await prismaClient.$transaction(async (tx) => {
-    const transaction = await tx.transaction.findFirst({
-      where: { id: transactionId, userId },
-    });
+    const transaction = await transactionRepository.lockTransaction(
+      tx,
+      transactionId,
+      userId
+    );
 
     if (!transaction) {
       throw new ResponseError(404, "Transaction not found");
@@ -198,7 +239,10 @@ const voidTransaction = async (userId: number, transactionId: number) => {
     }
 
     if (transaction.type === "EXPENSE") {
-      const wallet = await transactionRepository.lockWallet(tx, transaction.fromWalletId);
+      const wallet = await transactionRepository.lockWallet(
+        tx,
+        transaction.fromWalletId
+      );
       if (!wallet) {
         throw new ResponseError(404, "Wallet not found");
       }
@@ -207,12 +251,18 @@ const voidTransaction = async (userId: number, transactionId: number) => {
         data: { balance: { increment: transaction.amount } },
       });
     } else if (transaction.type === "INCOME") {
-      const wallet = await transactionRepository.lockWallet(tx, transaction.fromWalletId);
+      const wallet = await transactionRepository.lockWallet(
+        tx,
+        transaction.fromWalletId
+      );
       if (!wallet) {
         throw new ResponseError(404, "Wallet not found");
       }
       if (wallet.balance < transaction.amount) {
-        throw new ResponseError(400, "Insufficient wallet balance to void transaction");
+        throw new ResponseError(
+          400,
+          "Insufficient wallet balance to void transaction"
+        );
       }
       await tx.wallet.update({
         where: { id: transaction.fromWalletId },
